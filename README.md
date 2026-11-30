@@ -5,7 +5,7 @@ This repo contains the official source code for [Telegram App for Android](https
 
 ## BalalGram Features
 
-Features added on top of upstream Telegram for Android (`13.2.2`):
+Features added on top of upstream Telegram for Android (`13.3.1`):
 
 - **BalalGram Identity & Modern Build Setup:** Custom application ID (`com.balalgram.messenger`), app name (`BalalGram`), Android SDK 37 / NDK 30 / CMake 4 build support, and API credentials loaded from gitignored `local.properties` (`APP_ID` and `APP_HASH`).
 - **WebSocket & HTTP/2 MTProto Transport:** Ported native `nghttp2` + `H2Transport` MTProto transport (`wss://kws<dc>.web.telegram.org/apiws` and HTTP/2 `POST /api` via auto-updated Cloudflare relays or a custom domain), configurable in **Settings → Data and Storage → Proxy Settings** and discoverable via Settings search (localized across all 10 bundled locales).

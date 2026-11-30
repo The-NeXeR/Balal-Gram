@@ -1722,8 +1722,17 @@ public class DatabaseMigrationHelper {
             if (!hasColumn(database, "dialog_filter", "emoticon")) {
                 database.executeFast("ALTER TABLE dialog_filter ADD COLUMN emoticon TEXT").stepThis().dispose();
             }
+            database.executeFast("CREATE TABLE IF NOT EXISTS onchain_offer_intents(slug TEXT, amount INTEGER, duration INTEGER, random_id INTEGER, used_at INTEGER, PRIMARY KEY(slug, amount, duration));").stepThis().dispose();
             database.executeFast("PRAGMA user_version = 182").stepThis().dispose();
             version = 182;
+        }
+        if (version == 182) {
+            if (!hasColumn(database, "dialog_filter", "emoticon")) {
+                database.executeFast("ALTER TABLE dialog_filter ADD COLUMN emoticon TEXT").stepThis().dispose();
+            }
+            database.executeFast("CREATE TABLE IF NOT EXISTS onchain_offer_intents(slug TEXT, amount INTEGER, duration INTEGER, random_id INTEGER, used_at INTEGER, PRIMARY KEY(slug, amount, duration));").stepThis().dispose();
+            database.executeFast("PRAGMA user_version = 183").stepThis().dispose();
+            version = 183;
         }
 
         return version;
