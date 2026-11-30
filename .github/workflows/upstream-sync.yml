@@ -59,17 +59,18 @@ jobs:
 
       - name: Check and attempt safe upstream sync
         id: sync
-        continue-on-error: true
         run: |
-          ARGS="--repo . --config .github/upstream-sync.json --upstream-branch \"$UPSTREAM_BRANCH\" --anchor-baseline --clean-on-conflict --summary-json sync-summary.json"
+          CMD=(python3 scripts/sync_upstream.py --repo . --config .github/upstream-sync.json --upstream-branch "$UPSTREAM_BRANCH" --anchor-baseline --clean-on-conflict --summary-json sync-summary.json)
           if [ -n "$TARGET_SHA" ]; then
-            ARGS="$ARGS --target-sha \"$TARGET_SHA\""
+            CMD+=(--target-sha "$TARGET_SHA")
           fi
           if [ "$RETRY_FLAG" = "true" ]; then
-            ARGS="$ARGS --retry"
+            CMD+=(--retry)
           fi
-          eval python3 scripts/sync_upstream.py $ARGS
+          set +e
+          "${CMD[@]}"
           EXIT_CODE=$?
+          set -e
           echo "sync_exit=$EXIT_CODE" >> "$GITHUB_OUTPUT"
           if [ -f sync-summary.json ]; then
             python3 - <<'PY' >> "$GITHUB_OUTPUT"
@@ -80,6 +81,11 @@ jobs:
           print(f"sync_branch={s.get('sync_branch', '')}")
           print(f"new_sha={s.get('new_upstream_sha', '')[:12]}")
           PY
+            for md in docs/reports/upstream-sync/*.md; do
+              if [ -f "$md" ]; then
+                cat "$md" >> "$GITHUB_STEP_SUMMARY"
+              fi
+            done
           fi
           if [ "$EXIT_CODE" -ne 0 ] && [ "$EXIT_CODE" -ne 2 ]; then
             exit "$EXIT_CODE"
@@ -119,5 +125,5 @@ jobs:
       - name: Fail job cleanly on merge conflict so conflict report is preserved for review
         if: steps.sync.outputs.state == 'MERGE_CONFLICT'
         run: |
-          echo "Upstream merge hit conflicts. Review uploaded upstream-sync-report artifact and resolve manually." >&2
+          echo "Upstream merge hit conflicts. Review the step summary and upstream-sync-report artifact, then resolve manually." >&2
           exit 2

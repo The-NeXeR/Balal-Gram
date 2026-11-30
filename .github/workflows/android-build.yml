@@ -45,13 +45,22 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
-
-      - name: Install NDK 30.0.16248370 and Build-Tools 36.0.0
+      - name: Install NDK 30.0.16248370 and Build-Tools 36.0.0 using preinstalled Android SDK
         run: |
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.5"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(command -v sdkmanager || true)
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.5"
+          if "$SDKMANAGER" "platforms;android-37" >/dev/null 2>&1 && [ -d "$SDK_ROOT/platforms/android-37" ]; then
+            echo "BALAL_COMPILE_SDK=37" >> "$GITHUB_ENV"
+          else
+            echo "BALAL_COMPILE_SDK=36" >> "$GITHUB_ENV"
+          fi
 
       - name: Cache Gradle packages and wrapper
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
@@ -66,7 +75,7 @@ jobs:
         run: |
           chmod +x gradlew
           TASK=":TMessagesProj_App:assemble${VARIANT^}"
-          PROPS=""
+          PROPS="-PBALAL_COMPILE_SDK=${BALAL_COMPILE_SDK:-36}"
           if [ -n "$BALAL_APP_ID" ]; then PROPS="$PROPS -PAPP_ID=$BALAL_APP_ID"; fi
           if [ -n "$BALAL_APP_HASH" ]; then PROPS="$PROPS -PAPP_HASH=$BALAL_APP_HASH"; fi
           ./gradlew "$TASK" $PROPS --stacktrace --no-daemon

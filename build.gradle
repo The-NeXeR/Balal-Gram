@@ -57,7 +57,7 @@ subprojects {
     project.afterEvaluate {
         if (project.extensions.findByName('android') != null) {
             project.android {
-                compileSdk 37
+                compileSdk ((project.findProperty('BALAL_COMPILE_SDK') ?: 37) as int)
                 buildToolsVersion '36.0.0'
             }
         }

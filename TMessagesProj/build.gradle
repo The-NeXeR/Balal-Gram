@@ -115,7 +115,7 @@ dependencies {
 }
 
 android {
-    compileSdkVersion 37
+    compileSdkVersion ((project.findProperty('BALAL_COMPILE_SDK') ?: 37) as int)
     buildToolsVersion '36.0.0'
     ndkVersion "30.0.16248370"
 
