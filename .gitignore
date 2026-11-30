@@ -22,3 +22,9 @@ secrets.properties
 *.p12
 *.apk
 *.aab
+*.pem
+*.key
+__pycache__/
+*.pyc
+.pytest_cache/
+dist/

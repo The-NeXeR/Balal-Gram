@@ -46,6 +46,7 @@ import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Cells.NotificationsCheckCell;
 import org.telegram.ui.Cells.RadioColorCell;
 import org.telegram.ui.Cells.TextCheckCell;
+import org.telegram.ui.Components.Bulletin;
 import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.EditTextBoldCursor;
 import org.telegram.ui.Components.LayoutHelper;
@@ -120,6 +121,8 @@ public class BalalSettingsActivity extends BaseFragment {
     public static final int ID_DISABLE_TABLET_MODE = 70;
     public static final int ID_LOCK_PREMIUM = 71;
     public static final int ID_RESET_LAUNCHER_SHORTCUTS = 72;
+    public static final int ID_APP_ICON = 73;
+    public static final int ID_CHECK_UPDATES = 74;
 
     public static final int ID_EXPORT_SETTINGS = 80;
     public static final int ID_IMPORT_SETTINGS = 81;
@@ -533,6 +536,8 @@ public class BalalSettingsActivity extends BaseFragment {
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(LocaleController.getString(R.string.BalalSectionSystem)));
+        items.add(UItem.asSettingsCell(ID_APP_ICON, LocaleController.getString(R.string.AppIcon), getAppIconText()));
+        items.add(UItem.asSettingsCell(ID_CHECK_UPDATES, LocaleController.getString(R.string.CheckForUpdates), LocaleController.getString(R.string.BalalUpdatesTitle)));
         if (AndroidUtilities.isTabletInternal() || includeHiddenForSearch) {
             items.add(buttonCheckItem(ID_DISABLE_TABLET_MODE, R.string.DisableTabletMode, R.string.DisableTabletModeInfo, SharedConfig.forceDisableTabletMode, true));
         }
@@ -708,6 +713,12 @@ public class BalalSettingsActivity extends BaseFragment {
             }
             case ID_RESET_LAUNCHER_SHORTCUTS:
                 showResetLauncherShortcutsDialog();
+                break;
+            case ID_APP_ICON:
+                showAppIconDialog();
+                break;
+            case ID_CHECK_UPDATES:
+                presentFragment(new BalalUpdatesActivity());
                 break;
 
             case ID_EXPORT_SETTINGS:
@@ -898,6 +909,39 @@ public class BalalSettingsActivity extends BaseFragment {
 
         showRadioDialog(LocaleController.getString(R.string.VoiceMessageQuality), options, selectedIndex, index -> {
             prefs().edit().putInt("voiceQualityBitrate", bitrates[index]).apply();
+            updateList(false);
+        });
+    }
+
+    private static String getAppIconText() {
+        for (LauncherIconController.LauncherIcon icon : LauncherIconController.LauncherIcon.values()) {
+            if (LauncherIconController.isEnabled(icon)) {
+                return LocaleController.getString(icon.title);
+            }
+        }
+        return LocaleController.getString(LauncherIconController.LauncherIcon.DEFAULT.title);
+    }
+
+    private void showAppIconDialog() {
+        ArrayList<LauncherIconController.LauncherIcon> choices = new ArrayList<>();
+        ArrayList<String> names = new ArrayList<>();
+        int selectedIndex = 0;
+        for (LauncherIconController.LauncherIcon icon : LauncherIconController.LauncherIcon.values()) {
+            if (icon.premium && !UserConfig.hasPremiumOnAccounts()) {
+                continue;
+            }
+            if (LauncherIconController.isEnabled(icon)) {
+                selectedIndex = choices.size();
+            }
+            choices.add(icon);
+            names.add(LocaleController.getString(icon.title));
+        }
+        showRadioDialog(LocaleController.getString(R.string.AppIcon), names.toArray(new String[0]), selectedIndex, index -> {
+            LauncherIconController.LauncherIcon chosen = choices.get(index);
+            if (!LauncherIconController.isEnabled(chosen)) {
+                LauncherIconController.setIcon(chosen);
+                NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.showBulletin, Bulletin.TYPE_APP_ICON, chosen);
+            }
             updateList(false);
         });
     }

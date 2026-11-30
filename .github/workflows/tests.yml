@@ -1,0 +1,53 @@
+name: Automated Tests
+
+on:
+  push:
+    branches: [master, development]
+  pull_request:
+    branches: [master, development]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-and-static-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup JDK 17 for Java 8 unit tests
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Python test dependency
+        run: python3 -m pip install --quiet pyyaml
+
+      - name: Configure bot git user for isolated git sync test repos
+        run: |
+          git config --global user.name "balalgram-test"
+          git config --global user.email "test@balalgram.invalid"
+
+      - name: Run Ed25519, sync engine, manifest, workflow, and repository validation tests
+        run: |
+          python3 scripts/ed25519_util.py self-test
+          python3 scripts/validate_sync.py --repo .
+          python3 scripts/validate_workflows.py --repo .
+          python3 -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Compile and run pure Java 8 In-App Updater tests
+        run: |
+          python3 tests/run_java_updater_tests.py --repo .

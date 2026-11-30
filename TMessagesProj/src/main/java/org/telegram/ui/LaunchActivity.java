@@ -2938,6 +2938,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                             }
                         }
                     }
+                } else if (intent.getAction().equals("org.telegram.messenger.ACTION_OPEN_BALAL_UPDATES")) {
+                    open_settings = 16;
                 } else if (intent.getAction().equals("org.telegram.messenger.OPEN_ACCOUNT")) {
                     open_settings = 1;
                 } else if (intent.getAction().equals("new_dialog")) {
@@ -3233,6 +3235,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                     }, ConnectionsManager.RequestFlagFailOnServerErrors | ConnectionsManager.RequestFlagWithoutLogin);
 
                     fragment = null;
+                } else if (open_settings == 16) {
+                    fragment = new BalalUpdatesActivity();
                 } else if (ApplicationLoader.applicationLoaderInstance != null) {
                     fragment = ApplicationLoader.applicationLoaderInstance.openSettings(open_settings);
                 } else {

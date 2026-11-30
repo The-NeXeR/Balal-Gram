@@ -35,6 +35,7 @@ public class LauncherIconController {
 
     public enum LauncherIcon {
         DEFAULT("DefaultIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconDefault),
+        BALAL("BalalIcon", R.drawable.icon_balal_background_sa, R.mipmap.icon_balal_foreground_sa, R.string.AppIconBalal),
         ADAPTIVE("AdaptiveIcon", R.drawable.icon_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAdaptive),
         VINTAGE("VintageIcon", R.drawable.icon_6_background_sa, R.mipmap.icon_6_foreground_sa, R.string.AppIconVintage),
         AQUA("AquaIcon", R.drawable.icon_4_background_sa, R.mipmap.icon_foreground_sa, R.string.AppIconAqua),

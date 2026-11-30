@@ -15083,6 +15083,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     new SearchResult(1042, getString(R.string.ExportSettings), getString(R.string.BalalSettingsTitle), R.drawable.menu_balal, () -> f.presentFragment(new BalalSettingsActivity().highlight(BalalSettingsActivity.ID_EXPORT_SETTINGS))),
                     new SearchResult(1043, getString(R.string.ImportSettings), getString(R.string.BalalSettingsTitle), R.drawable.menu_balal, () -> f.presentFragment(new BalalSettingsActivity().highlight(BalalSettingsActivity.ID_IMPORT_SETTINGS))),
                     new SearchResult(1044, getString(R.string.ResetLauncherShortcuts), getString(R.string.BalalSettingsTitle), R.drawable.menu_balal, () -> f.presentFragment(new BalalSettingsActivity().highlight(BalalSettingsActivity.ID_RESET_LAUNCHER_SHORTCUTS))),
+                    new SearchResult(1045, getString(R.string.AppIcon), getString(R.string.BalalSettingsTitle), R.drawable.menu_balal, () -> f.presentFragment(new BalalSettingsActivity().highlight(BalalSettingsActivity.ID_APP_ICON))),
+                    new SearchResult(1046, getString(R.string.CheckForUpdates), getString(R.string.BalalSettingsTitle), R.drawable.menu_balal, () -> f.presentFragment(new BalalUpdatesActivity())),
             };
         }
 

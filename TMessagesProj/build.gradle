@@ -153,6 +153,24 @@ android {
         buildConfigField "int", "APP_ID", (localAppId != null && !localAppId.toString().trim().isEmpty()) ? localAppId.toString().trim() : "4"
         buildConfigField "String", "APP_HASH", "\"" + ((localAppHash != null && !localAppHash.toString().trim().isEmpty()) ? localAppHash.toString().trim() : "014b35b6184100b085b0d0572f9b5103") + "\""
 
+        def updateOwner = getProps("BALAL_UPDATE_REPO_OWNER")
+        def updateRepo = getProps("BALAL_UPDATE_REPO_NAME")
+        def updateChannelOverride = getProps("BALAL_UPDATE_CHANNEL")
+        def updateCertSha256 = getProps("BALAL_UPDATE_SIGNING_CERT_SHA256")
+        def updateKeysJson = getProps("BALAL_UPDATE_MANIFEST_KEYS_JSON")
+        def updateRequireSigRaw = getProps("BALAL_UPDATE_REQUIRE_SIGNATURE")
+        def keysJsonStr = (updateKeysJson != null && !updateKeysJson.toString().trim().isEmpty()) ? updateKeysJson.toString().trim() : "{}"
+        def hasPinnedKeys = keysJsonStr != "{}" && !keysJsonStr.isEmpty()
+        def requireSig = (updateRequireSigRaw != null && !updateRequireSigRaw.toString().trim().isEmpty()) ? updateRequireSigRaw.toString().trim().toBoolean() : hasPinnedKeys
+        def escapedKeysJson = keysJsonStr.replace("\\", "\\\\").replace("\"", "\\\"")
+
+        buildConfigField "String", "BALAL_UPDATE_REPO_OWNER", "\"" + ((updateOwner != null && !updateOwner.toString().trim().isEmpty()) ? updateOwner.toString().trim() : "The-NeXeR") + "\""
+        buildConfigField "String", "BALAL_UPDATE_REPO_NAME", "\"" + ((updateRepo != null && !updateRepo.toString().trim().isEmpty()) ? updateRepo.toString().trim() : "Balal-Gram") + "\""
+        buildConfigField "String", "BALAL_UPDATE_CHANNEL_OVERRIDE", "\"" + ((updateChannelOverride != null) ? updateChannelOverride.toString().trim() : "") + "\""
+        buildConfigField "String", "BALAL_UPDATE_SIGNING_CERT_SHA256", "\"" + ((updateCertSha256 != null) ? updateCertSha256.toString().trim().replace(":", "").toLowerCase(Locale.US) : "") + "\""
+        buildConfigField "String", "BALAL_UPDATE_MANIFEST_KEYS_JSON", "\"" + escapedKeysJson + "\""
+        buildConfigField "boolean", "BALAL_UPDATE_REQUIRE_SIGNATURE", requireSig ? "true" : "false"
+
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']
 
         multiDexEnabled true
@@ -250,11 +268,24 @@ android {
 
 
 def getProps(String propName) {
+    if (project.hasProperty(propName)) {
+        def pVal = project.property(propName)
+        if (pVal != null && !pVal.toString().trim().isEmpty()) {
+            return pVal.toString()
+        }
+    }
+    def envVal = System.getenv(propName)
+    if (envVal != null && !envVal.trim().isEmpty()) {
+        return envVal
+    }
     def propsFile = rootProject.file('local.properties')
     if (propsFile.exists()) {
         def props = new Properties()
-        props.load(new FileInputStream(propsFile))
-        return props[propName]
+        propsFile.withInputStream { stream ->
+            props.load(stream)
+        }
+        def v = props[propName]
+        return v != null ? v.toString() : ""
     } else {
         return "";
     }

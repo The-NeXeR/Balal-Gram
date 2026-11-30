@@ -55,10 +55,32 @@ android {
         }
 
         release {
-            storeFile file("../TMessagesProj/config/release.keystore")
-            storePassword RELEASE_STORE_PASSWORD
-            keyAlias RELEASE_KEY_ALIAS
-            keyPassword RELEASE_KEY_PASSWORD
+            def customStorePath = project.findProperty("BALAL_RELEASE_STORE_FILE") ?: System.getenv("BALAL_RELEASE_STORE_FILE")
+            def customStorePass = project.findProperty("BALAL_RELEASE_STORE_PASSWORD") ?: System.getenv("BALAL_RELEASE_STORE_PASSWORD")
+            def customKeyAlias = project.findProperty("BALAL_RELEASE_KEY_ALIAS") ?: System.getenv("BALAL_RELEASE_KEY_ALIAS")
+            def customKeyPass = project.findProperty("BALAL_RELEASE_KEY_PASSWORD") ?: System.getenv("BALAL_RELEASE_KEY_PASSWORD")
+            def requireRealSigning = ((project.findProperty("BALAL_REQUIRE_RELEASE_SIGNING") ?: System.getenv("BALAL_REQUIRE_RELEASE_SIGNING")) ?: "false").toString().toBoolean()
+            if (requireRealSigning) {
+                if (!customStorePath || !customStorePass || !customKeyAlias || !customKeyPass) {
+                    throw new GradleException("BALAL_REQUIRE_RELEASE_SIGNING=true requires BALAL_RELEASE_STORE_FILE, BALAL_RELEASE_STORE_PASSWORD, BALAL_RELEASE_KEY_ALIAS, and BALAL_RELEASE_KEY_PASSWORD.")
+                }
+                def resolvedStore = file(customStorePath)
+                def dummyStore = file("../TMessagesProj/config/release.keystore")
+                if (!resolvedStore.exists() || resolvedStore.canonicalPath == dummyStore.canonicalPath) {
+                    throw new GradleException("Release builds cannot use Telegram's dummy release.keystore when BALAL_REQUIRE_RELEASE_SIGNING=true.")
+                }
+            }
+            if (customStorePath && customStorePass && customKeyAlias && customKeyPass) {
+                storeFile file(customStorePath)
+                storePassword customStorePass.toString()
+                keyAlias customKeyAlias.toString()
+                keyPassword customKeyPass.toString()
+            } else {
+                storeFile file("../TMessagesProj/config/release.keystore")
+                storePassword RELEASE_STORE_PASSWORD
+                keyAlias RELEASE_KEY_ALIAS
+                keyPassword RELEASE_KEY_PASSWORD
+            }
         }
     }
 

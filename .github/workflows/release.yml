@@ -1,0 +1,195 @@
+name: Release Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Release channel'
+        required: true
+        default: 'beta'
+        type: choice
+        options:
+          - stable
+          - beta
+      version_name:
+        description: 'Android versionName (e.g. 13.2.2 or 13.2.3-beta.1)'
+        required: true
+        type: string
+      version_code:
+        description: 'Monotonically increasing base APP_VERSION_CODE (integer, e.g. 7304)'
+        required: true
+        type: string
+      abi_mode:
+        description: 'APK flavor to build (arm64 or afat)'
+        required: true
+        default: 'arm64'
+        type: choice
+        options:
+          - arm64
+          - afat
+      previous_tag:
+        description: 'Optional previous Git tag for release notes diff'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  pre-release-gates:
+    uses: ./.github/workflows/tests.yml
+
+  security-gates:
+    uses: ./.github/workflows/security.yml
+
+  build-and-publish:
+    needs: [pre-release-gates, security-gates]
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.channel == 'stable' && 'production' || 'beta' }}
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      VERSION_NAME: ${{ inputs.version_name }}
+      VERSION_CODE: ${{ inputs.version_code }}
+      ABI_MODE: ${{ inputs.abi_mode }}
+      PREV_TAG: ${{ inputs.previous_tag }}
+      BALAL_APP_ID: ${{ secrets.BALAL_APP_ID }}
+      BALAL_APP_HASH: ${{ secrets.BALAL_APP_HASH }}
+      BALAL_RELEASE_KEYSTORE_BASE64: ${{ secrets.BALAL_RELEASE_KEYSTORE_BASE64 }}
+      BALAL_RELEASE_STORE_PASSWORD: ${{ secrets.BALAL_RELEASE_STORE_PASSWORD }}
+      BALAL_RELEASE_KEY_ALIAS: ${{ secrets.BALAL_RELEASE_KEY_ALIAS }}
+      BALAL_RELEASE_KEY_PASSWORD: ${{ secrets.BALAL_RELEASE_KEY_PASSWORD }}
+      BALAL_UPDATE_ED25519_PRIVATE_KEY: ${{ secrets.BALAL_UPDATE_ED25519_PRIVATE_KEY }}
+      BALAL_UPDATE_MANIFEST_KEYS_JSON: ${{ vars.BALAL_UPDATE_MANIFEST_KEYS_JSON || '{}' }}
+      BALAL_UPDATE_KEY_ID: ${{ vars.BALAL_UPDATE_KEY_ID || 'k1' }}
+      BALAL_UPDATE_SIGNING_CERT_SHA256: ${{ vars.BALAL_UPDATE_SIGNING_CERT_SHA256 || '' }}
+    steps:
+      - name: Checkout approved commit with submodules
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3
+
+      - name: Install NDK and Build-Tools
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;30.0.16248370" "cmake;3.31.5"
+
+      - name: Decode release keystore into runner temp directory
+        run: |
+          if [ -z "$BALAL_RELEASE_KEYSTORE_BASE64" ] || [ -z "$BALAL_RELEASE_STORE_PASSWORD" ] || [ -z "$BALAL_RELEASE_KEY_ALIAS" ] || [ -z "$BALAL_RELEASE_KEY_PASSWORD" ]; then
+            echo "Missing required release signing secrets in protected environment." >&2
+            exit 1
+          fi
+          echo "$BALAL_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        run: |
+          chmod +x gradlew
+          TASK=":TMessagesProj_App:assemble${ABI_MODE^}Release"
+          ./gradlew "$TASK" \
+            -PAPP_VERSION_NAME="$VERSION_NAME" \
+            -PAPP_VERSION_CODE="$VERSION_CODE" \
+            -PAPP_ID="$BALAL_APP_ID" \
+            -PAPP_HASH="$BALAL_APP_HASH" \
+            -PBALAL_RELEASE_STORE_FILE="$RUNNER_TEMP/release.jks" \
+            -PBALAL_RELEASE_STORE_PASSWORD="$BALAL_RELEASE_STORE_PASSWORD" \
+            -PBALAL_RELEASE_KEY_ALIAS="$BALAL_RELEASE_KEY_ALIAS" \
+            -PBALAL_RELEASE_KEY_PASSWORD="$BALAL_RELEASE_KEY_PASSWORD" \
+            -PBALAL_REQUIRE_RELEASE_SIGNING=true \
+            -PBALAL_UPDATE_CHANNEL="$CHANNEL" \
+            -PBALAL_UPDATE_SIGNING_CERT_SHA256="$BALAL_UPDATE_SIGNING_CERT_SHA256" \
+            -PBALAL_UPDATE_MANIFEST_KEYS_JSON="$BALAL_UPDATE_MANIFEST_KEYS_JSON" \
+            --stacktrace --no-daemon
+
+      - name: Generate release notes, manifest, checksums, and verify APK
+        run: |
+          TAG="v${VERSION_NAME}-${CHANNEL}"
+          echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
+          mkdir -p release-out
+          APK_PATH=$(find TMessagesProj_App/build/outputs/apk -type f -name "BalalGram-${ABI_MODE}-release.apk" | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "Built APK not found!" >&2
+            exit 1
+          fi
+          cp "$APK_PATH" "release-out/"
+          OUT_APK="release-out/$(basename "$APK_PATH")"
+          MANIFEST="release-out/update-manifest-${CHANNEL}.json"
+          CHECKSUMS="release-out/SHA256SUMS-${CHANNEL}.txt"
+          NOTES="release-out/RELEASE_NOTES.md"
+
+          python3 scripts/generate_release_notes.py \
+            --repo . \
+            --channel "$CHANNEL" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE" \
+            --previous-tag "$PREV_TAG" \
+            --output "$NOTES"
+
+          python3 scripts/generate_update_manifest.py \
+            --apk "$OUT_APK" \
+            --channel "$CHANNEL" \
+            --tag "$TAG" \
+            --release-notes-file "$NOTES" \
+            --ed25519-private-key "$BALAL_UPDATE_ED25519_PRIVATE_KEY" \
+            --key-id "$BALAL_UPDATE_KEY_ID" \
+            --output-manifest "$MANIFEST" \
+            --output-checksums "$CHECKSUMS"
+
+          python3 scripts/generate_release_notes.py \
+            --repo . \
+            --channel "$CHANNEL" \
+            --version-name "$VERSION_NAME" \
+            --version-code "$VERSION_CODE" \
+            --previous-tag "$PREV_TAG" \
+            --checksums-file "$CHECKSUMS" \
+            --output "$NOTES"
+
+          PUB_KEY=$(python3 - <<'PY'
+          import json, os
+          keys = json.loads(os.environ.get("BALAL_UPDATE_MANIFEST_KEYS_JSON") or "{}")
+          print(keys.get(os.environ.get("BALAL_UPDATE_KEY_ID", "k1"), ""))
+          PY
+          )
+          python3 scripts/verify_release_apk.py \
+            --repo . \
+            --apk "$OUT_APK" \
+            --expected-package "com.balalgram.messenger" \
+            --expected-cert-sha256 "$BALAL_UPDATE_SIGNING_CERT_SHA256" \
+            --reject-dummy-cert \
+            --manifest "$MANIFEST" \
+            --ed25519-public-key "$PUB_KEY"
+
+      - name: Cleanup keystore from temp runner disk
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "BalalGram ${{ env.VERSION_NAME }} (${{ env.CHANNEL }})"
+          body_path: release-out/RELEASE_NOTES.md
+          prerelease: ${{ inputs.channel == 'beta' }}
+          files: |
+            release-out/*.apk
+            release-out/update-manifest-*.json
+            release-out/SHA256SUMS-*.txt

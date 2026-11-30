@@ -1,0 +1,123 @@
+name: Upstream Sync
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_branch:
+        description: 'Official Telegram Android branch to inspect'
+        required: false
+        default: 'master'
+        type: string
+      target_sha:
+        description: 'Optional specific upstream commit SHA'
+        required: false
+        default: ''
+        type: string
+      retry:
+        description: 'Recreate existing sync branch if present'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      UPSTREAM_BRANCH: ${{ inputs.upstream_branch || 'master' }}
+      TARGET_SHA: ${{ inputs.target_sha || '' }}
+      RETRY_FLAG: ${{ inputs.retry }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+
+      - name: Configure Git identity and canonical telegram remote
+        run: |
+          git config user.name "balalgram-sync-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git remote get-url telegram >/dev/null 2>&1; then
+            git remote set-url telegram https://github.com/TelegramMessenger/Telegram-Android.git
+          else
+            git remote add telegram https://github.com/TelegramMessenger/Telegram-Android.git
+          fi
+
+      - name: Check and attempt safe upstream sync
+        id: sync
+        continue-on-error: true
+        run: |
+          ARGS="--repo . --config .github/upstream-sync.json --upstream-branch \"$UPSTREAM_BRANCH\" --anchor-baseline --clean-on-conflict --summary-json sync-summary.json"
+          if [ -n "$TARGET_SHA" ]; then
+            ARGS="$ARGS --target-sha \"$TARGET_SHA\""
+          fi
+          if [ "$RETRY_FLAG" = "true" ]; then
+            ARGS="$ARGS --retry"
+          fi
+          eval python3 scripts/sync_upstream.py $ARGS
+          EXIT_CODE=$?
+          echo "sync_exit=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          if [ -f sync-summary.json ]; then
+            python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          s = json.load(open("sync-summary.json"))
+          print(f"has_updates={str(s.get('has_updates', False)).lower()}")
+          print(f"state={s.get('state', 'UNKNOWN')}")
+          print(f"sync_branch={s.get('sync_branch', '')}")
+          print(f"new_sha={s.get('new_upstream_sha', '')[:12]}")
+          PY
+          fi
+          if [ "$EXIT_CODE" -ne 0 ] && [ "$EXIT_CODE" -ne 2 ]; then
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Validate synced working tree when merge succeeded
+        if: steps.sync.outputs.state == 'MERGE_SUCCESSFUL'
+        run: |
+          python3 scripts/validate_sync.py --repo .
+          python3 scripts/validate_workflows.py --repo .
+
+      - name: Upload upstream sync report artifact
+        if: always() && hashFiles('sync-summary.json', 'docs/reports/upstream-sync/*.md') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: upstream-sync-report-${{ github.run_number }}
+          path: |
+            sync-summary.json
+            docs/reports/upstream-sync/
+          retention-days: 30
+
+      - name: Push sync branch and open PR when clean merge succeeded
+        if: steps.sync.outputs.state == 'MERGE_SUCCESSFUL'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_BRANCH: ${{ steps.sync.outputs.sync_branch }}
+          NEW_SHA: ${{ steps.sync.outputs.new_sha }}
+        run: |
+          git push origin "$SYNC_BRANCH"
+          gh pr create \
+            --base master \
+            --head "$SYNC_BRANCH" \
+            --title "chore(sync): integrate official Telegram Android ($NEW_SHA)" \
+            --body-file "docs/reports/upstream-sync/sync-${NEW_SHA}.md" || \
+          gh pr edit "$SYNC_BRANCH" --body-file "docs/reports/upstream-sync/sync-${NEW_SHA}.md"
+
+      - name: Fail job cleanly on merge conflict so conflict report is preserved for review
+        if: steps.sync.outputs.state == 'MERGE_CONFLICT'
+        run: |
+          echo "Upstream merge hit conflicts. Review uploaded upstream-sync-report artifact and resolve manually." >&2
+          exit 2
