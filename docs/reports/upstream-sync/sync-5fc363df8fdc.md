@@ -7,10 +7,10 @@
 - **Previous Upstream SHA:** `21f7d109da6ab3506c9e9577f98c6a38771ab335`
 - **New Upstream SHA:** [`5fc363df8fdccbe9bf636a4be1a958c2832f3cd5`](https://github.com/telegrammessenger/telegram-android/commit/5fc363df8fdccbe9bf636a4be1a958c2832f3cd5)
 - **Previous BalalGram Integration SHA:** `8d21151be55c0a59f8f8ea0269a1f2ce06b72671`
-- **Current Synchronization SHA:** `c4b40590ee97ae0a869f6b98041cec69b010ae45`
+- **Current Synchronization SHA:** `37c42fc4473c45374329e0e1a0ab4d244b66449e`
 - **New Upstream Commits:** `4`
-- **Build Status:** `pending`
-- **Test Status:** `pending`
+- **Build Status:** `passed`
+- **Test Status:** `passed`
 
 > [!WARNING]
 > **Security-Sensitive Changes Detected (13 file(s)):** Human review is mandatory before merging or releasing.
